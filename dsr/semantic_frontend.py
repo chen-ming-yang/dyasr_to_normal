@@ -23,6 +23,8 @@ CODEBOOK = 8192
 SILENCE = 8192
 N_CLASS = 8193
 LAYER = 17
+# Wav2Vec2-BERT attention is quadratic; keep chunks short enough for 80GB.
+MAX_FEAT_SAMPLES = 16000 * 12
 
 
 class Cfg:
@@ -55,9 +57,7 @@ class SemanticFrontend:
             p.requires_grad = False
 
     @torch.no_grad()
-    def features(self, wav_16k: np.ndarray) -> torch.Tensor:
-        """Return normalized layer-17 features [T, 1024] on CPU."""
-        wav = np.asarray(wav_16k, dtype=np.float32)
+    def _features_one(self, wav: np.ndarray) -> torch.Tensor:
         inputs = self.processor(wav, sampling_rate=16000, return_tensors="pt")
         out = self.model(
             input_features=inputs.input_features.to(self.device),
@@ -67,6 +67,18 @@ class SemanticFrontend:
         feat = out.hidden_states[LAYER]
         feat = (feat - self.mean) / self.std
         return feat[0].float().cpu()
+
+    @torch.no_grad()
+    def features(self, wav_16k: np.ndarray) -> torch.Tensor:
+        """Return normalized layer-17 features [T, 1024] on CPU."""
+        wav = np.asarray(wav_16k, dtype=np.float32)
+        if len(wav) <= MAX_FEAT_SAMPLES:
+            return self._features_one(wav)
+        parts = []
+        for start in range(0, len(wav), MAX_FEAT_SAMPLES):
+            parts.append(self._features_one(wav[start : start + MAX_FEAT_SAMPLES]))
+            torch.cuda.empty_cache()
+        return torch.cat(parts, dim=0)
 
     @torch.no_grad()
     def project(self, feat: torch.Tensor) -> torch.Tensor:

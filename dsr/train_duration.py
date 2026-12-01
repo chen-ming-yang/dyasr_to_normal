@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import random
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+import duration as duration_mod
 from duration import MAX_STRETCH, CharDuration, Vocab, collect, featurize
 
 ROOT = Path("/cmy/cmy/dysa")
@@ -44,6 +46,15 @@ def predict(model, x, dur, device) -> tuple[np.ndarray, np.ndarray]:
 
 
 def main():
+    global OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--align", type=Path, default=duration_mod.ALIGN)
+    args = ap.parse_args()
+    OUT = args.out
+    duration_mod.ALIGN = args.align
+    duration_mod._LISTEN_INDEX = None
+
     random.seed(7)
     np.random.seed(7)
     torch.manual_seed(7)

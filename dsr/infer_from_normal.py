@@ -29,8 +29,8 @@ HOP = 256
 N_MELS = 80
 RESIDUAL_SCALE = 0.6
 GATE_MODE = "energy_freq"
-DUR_CKPT = ROOT / "runs/dsr/train_duration/best.pt"
-VC_CKPT = ROOT / "runs/dsr/train_vc_wsola_stft/best.pt"
+DUR_CKPT = ROOT / "runs/dsr/train_duration_v2/best.pt"
+VC_CKPT = ROOT / "runs/dsr/train_vc_wsola_stft_v2/best.pt"
 BIGVGAN_DIR = ROOT / "bigvgan_v2_22khz_80band_256x"
 MANIFEST = ROOT / "normal_stretched_targets"
 OUT = ROOT / "runs/dsr/vc_listen_dur"
@@ -94,8 +94,12 @@ def residual_gate(
     return e_gate * ramp
 
 
-def convert_chars(normal, normal_sr, chars, dur_model, vocab, vc, bv, device) -> tuple[np.ndarray, np.ndarray, float]:
-    """Normal waveform plus character bounds -> stretched waveform and vocoded dysarthric audio."""
+def convert_chars(normal, normal_sr, chars, dur_model, vocab, vc, bv, device, stretch_scale=1.0, residual_scale=None) -> tuple[np.ndarray, np.ndarray, float]:
+    """Normal waveform plus character bounds -> stretched waveform and vocoded dysarthric audio.
+
+    stretch_scale: global multiplier on each character's stretch ratio (1.0 = model output).
+    residual_scale: how much of the spectral residual to add (defaults to RESIDUAL_SCALE).
+    """
     n = len(chars)
     durs = [max(0.05, float(c["end"]) - float(c["start"])) for c in chars]
     feats = []
@@ -109,14 +113,15 @@ def convert_chars(normal, normal_sr, chars, dur_model, vocab, vc, bv, device) ->
         ratio, pause = dur_model(feat)
     ratio_np = ratio.cpu().numpy()
     pause_np = pause.cpu().numpy()
-    stretched = render(normal, normal_sr, chars, ratio_np, pause_np, SR)
+    stretched = render(normal, normal_sr, chars, ratio_np * stretch_scale, pause_np, SR)
     mel = wav_to_mel(stretched, device)
     with torch.no_grad():
         pred = vc(mel)
         gate = residual_gate(mel, mode=GATE_MODE)
-        pred = mel + RESIDUAL_SCALE * gate * (pred - mel)
+        scale = RESIDUAL_SCALE if residual_scale is None else residual_scale
+        pred = mel + scale * gate * (pred - mel)
     pred_wav = vocode(bv, pred)
-    pred_dur = float((ratio_np * np.array(durs) + pause_np).sum())
+    pred_dur = len(stretched) / SR
     return stretched, pred_wav, pred_dur
 
 

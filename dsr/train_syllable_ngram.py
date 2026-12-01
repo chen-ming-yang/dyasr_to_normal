@@ -14,8 +14,8 @@ from collections import Counter, defaultdict
 from pypinyin import lazy_pinyin, Style
 
 ROOT = Path("/cmy/cmy/dysa")
-ALIGN = ROOT / "data/char_align/s06_part1"
-OUT = ROOT / "runs/dsr/syllable_ngram"
+ALIGN = ROOT / "data/char_align/s06_v2"
+OUT = ROOT / "runs/dsr/syllable_ngram_v2"
 
 
 def to_pinyin_seq(text: str):

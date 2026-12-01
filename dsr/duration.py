@@ -19,7 +19,7 @@ import torch.nn as nn
 from pypinyin import Style, lazy_pinyin
 
 ROOT = Path("/cmy/cmy/dysa")
-ALIGN = ROOT / "data/char_align/s06_part1"
+ALIGN = ROOT / "data/char_align/s06_v2"
 LISTEN = ROOT / "listen_samples_all"
 
 MAX_STRETCH = 2.0

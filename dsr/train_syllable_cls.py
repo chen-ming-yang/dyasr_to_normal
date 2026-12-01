@@ -21,8 +21,8 @@ from torch.utils.data import DataLoader, Dataset
 from semantic_frontend import SemanticFrontend, resample_to_16k
 
 ROOT = Path("/cmy/cmy/dysa")
-ALIGN = ROOT / "data/char_align/s06_part1"
-OUT = ROOT / "runs/dsr/train_syllable_cls"
+ALIGN = ROOT / "data/char_align/s06_v2"
+OUT = ROOT / "runs/dsr/train_syllable_cls_v2"
 
 
 def read_mono(path: Path):

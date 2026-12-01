@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -27,9 +29,9 @@ from indextts.s2mel.modules.bigvgan import bigvgan
 import soundfile as sf
 import torchaudio
 
-LIB = ROOT / "runs/dsr/syllable_lib"
-CLS = ROOT / "runs/dsr/train_syllable_cls/best.pt"
-NGRAM = ROOT / "runs/dsr/syllable_ngram/ngram.json"
+LIB = ROOT / "runs/dsr/syllable_lib_v2"
+CLS = ROOT / "runs/dsr/train_syllable_cls_v2/best.pt"
+NGRAM = ROOT / "runs/dsr/eval_syllable_v2/ngram_train_only.json"
 OUT = ROOT / "runs/dsr/compare_lm"
 MEL_SR = 22050
 
@@ -103,6 +105,19 @@ def beam_search(cands, lm, beam_width=8, top_k=10, lm_weight=0.3, max_order=4):
 
 
 def main():
+    global LIB, CLS, NGRAM, OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cls", type=Path, default=CLS)
+    ap.add_argument("--lib", type=Path, default=LIB)
+    ap.add_argument("--ngram", type=Path, default=NGRAM)
+    ap.add_argument("--align", type=Path, default=ROOT / "data/char_align/s06_v2")
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--splits", nargs="+", default=["train", "dev"])
+    ap.add_argument("--n", type=int, default=3)
+    ap.add_argument("--ids", nargs="*", default=None)
+    args = ap.parse_args()
+    CLS, LIB, NGRAM, OUT = args.cls, args.lib, args.ngram, args.out
+
     device = torch.device("cuda")
     OUT.mkdir(parents=True, exist_ok=True)
     fe = SemanticFrontend("cuda")
@@ -139,8 +154,13 @@ def main():
     ref22 = torchaudio.functional.resample(torch.from_numpy(ref.astype("float32")).unsqueeze(0), sr, MEL_SR).squeeze(0).numpy()
     style, prompt_cond, ref_mel = build_reference(fe, s2mel, campplus, cfg, ref16, ref22, device)
 
-    for split in ["train", "dev"]:
-        rows = [json.loads(l) for l in open(ROOT / f"data/char_align/s06_part1/{split}.jsonl")][:3]
+    want = set(args.ids) if args.ids else None
+    for split in args.splits:
+        rows = [json.loads(l) for l in open(args.align / f"{split}.jsonl")]
+        if want:
+            rows = [r for r in rows if r["id"] in want]
+        else:
+            rows = rows[: args.n]
         for i, r in enumerate(rows, 1):
             uid = r["id"]
             dys, dsr = read_mono(Path(r["audio"]))
@@ -194,6 +214,11 @@ def main():
             folder.mkdir(parents=True, exist_ok=True)
             sf.write(folder / "dys.wav", dys16, 16000)
             sf.write(folder / "lm_corrected.wav", wav_b, MEL_SR)
+            listen = list((ROOT / "listen_samples_all").glob(f"*_{uid}"))
+            if listen and (listen[0] / "normal.wav").exists():
+                shutil.copy2(listen[0] / "normal.wav", folder / "normal.wav")
+            elif r.get("normal_audio") and Path(r["normal_audio"]).exists():
+                shutil.copy2(r["normal_audio"], folder / "normal.wav")
             hit = sum(1 for a, b in zip(truth_py, seq) if a == b)
             print(f"[{split} {i}] {uid} {r['text']}", flush=True)
             print(f"   真实={truth_py}", flush=True)

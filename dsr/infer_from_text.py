@@ -95,6 +95,8 @@ def main():
     ap.add_argument("--ref-wav", type=Path, default=REF_WAV)
     ap.add_argument("--tts", type=Path, default=TTS_DIR)
     ap.add_argument("--aligner", type=Path, default=ALIGNER_DIR)
+    ap.add_argument("--stretch-scale", type=float, default=1.0, help="global multiplier on per-character stretch (1.0 = model output)")
+    ap.add_argument("--residual-scale", type=float, default=None, help="residual strength (default 0.6)")
     args = ap.parse_args()
     if not args.ref_wav.exists():
         raise FileNotFoundError(args.ref_wav)
@@ -137,7 +139,10 @@ def main():
     dur_model, vocab, vc, bv = load_converters(device)
     summary = []
     for text, folder, wav, sr, chars in aligned:
-        stretched, pred, pred_dur = convert_chars(wav, sr, chars, dur_model, vocab, vc, bv, device)
+        stretched, pred, pred_dur = convert_chars(
+            wav, sr, chars, dur_model, vocab, vc, bv, device,
+            stretch_scale=args.stretch_scale, residual_scale=args.residual_scale,
+        )
         loud = peak_norm(pred)
         sf.write(folder / "stretch.wav", stretched, SR)
         sf.write(folder / "pred_vc_loud.wav", loud, SR)

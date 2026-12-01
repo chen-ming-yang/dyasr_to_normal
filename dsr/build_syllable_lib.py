@@ -14,8 +14,8 @@ from pypinyin import lazy_pinyin, Style
 from semantic_frontend import SemanticFrontend, resample_to_16k
 
 ROOT = Path("/cmy/cmy/dysa")
-ALIGN = ROOT / "data/char_align/s06_part1"
-OUT = ROOT / "runs/dsr/syllable_lib"
+ALIGN = ROOT / "data/char_align/s06_v2"
+OUT = ROOT / "runs/dsr/syllable_lib_v2"
 
 
 def read_mono(path: Path):
@@ -48,18 +48,25 @@ def main():
         nor_dur = len(normal) / 16000.0
         feat = fe.features(dys)
         codes = fe.codes(normal)
+        torch.cuda.empty_cache()
         Td = feat.shape[0]
         onsets = r["onsets"]
         ends = onsets[1:] + [dys_dur]
         py = lazy_pinyin(r["chars"], style=Style.TONE3)
 
+        listen = list((ROOT / "listen_samples_all").glob(f"*_{uid}"))
+        nchars = None
+        if listen:
+            njson = listen[0] / "normal_chars.json"
+            if njson.exists():
+                nchars = json.loads(njson.read_text())["chars"]
         meta_path = ROOT / "normal_stretched_targets" / f"{uid.zfill(4)}" / "meta.json"
         if not meta_path.exists():
             cand = list((ROOT / "normal_stretched_targets").glob(f"*_{uid}/meta.json"))
             meta_path = cand[0] if cand else None
-        if meta_path is None:
+        meta = json.load(open(meta_path)) if meta_path else None
+        if nchars is None and meta is None:
             continue
-        meta = json.load(open(meta_path))
 
         for i, ch in enumerate(r["chars"]):
             a, b = frame_span(onsets[i], ends[i], dys_dur, Td)
@@ -67,19 +74,26 @@ def main():
                 continue
             key = feat[a:b].mean(0)
             key = key / (torch.norm(key) + 1e-8)
-            nm = meta["chars"][i]
-            n0, n1 = frame_span(float(nm["normal_start"]), float(nm["normal_end"]), nor_dur, len(codes))
+            if nchars is not None and i < len(nchars):
+                n0, n1 = frame_span(float(nchars[i]["start"]), float(nchars[i]["end"]), nor_dur, len(codes))
+            else:
+                nm = meta["chars"][i]
+                n0, n1 = frame_span(float(nm["normal_start"]), float(nm["normal_end"]), nor_dur, len(codes))
             seq = codes[n0:n1]
             if len(seq) == 0:
                 continue
+            if nchars is not None and i < len(nchars):
+                a0, a1 = float(nchars[i]["start"]), float(nchars[i]["end"])
+            else:
+                a0, a1 = float(nm["normal_start"]), float(nm["normal_end"])
             samples.append({
                 "pinyin": py[i],
                 "char": ch,
                 "uid": uid,
                 "key": key.float().cpu().numpy(),
                 "normal_wav": str(Path(r["normal_audio"])),
-                "a0": float(nm["normal_start"]),
-                "a1": float(nm["normal_end"]),
+                "a0": a0,
+                "a1": a1,
                 "codes": seq.astype(np.int16),
             })
 

@@ -10,6 +10,7 @@ model only has to learn the spectral distortion.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / "index-tts-full"))
 sys.path.insert(0, str(ROOT / "dsr"))
 
 from indextts.s2mel.modules.bigvgan.meldataset import mel_spectrogram
+import duration as duration_mod
 from duration import (
     SR,
     char_targets,
@@ -82,6 +84,14 @@ def stretch_preserving_pauses(
 
 
 def main():
+    global OUT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--align", type=Path, default=duration_mod.ALIGN)
+    args = ap.parse_args()
+    OUT = args.out
+    duration_mod.ALIGN = args.align
+    duration_mod._LISTEN_INDEX = None
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     OUT.mkdir(parents=True, exist_ok=True)
     for split in ("train", "dev", "test"):
